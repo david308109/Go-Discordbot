@@ -1,10 +1,14 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    從 .env 載入設定並啟動 Discord bot。
+    從 .env 載入設定，以無畫面模式啟動 Discord bot。
 
 .DESCRIPTION
+    這是給伺服器或排程用的啟動方式，不會開設定視窗。
+    一般使用請直接執行 godiscordbot.exe，用設定視窗填寫參數。
+
     設定值放在與本腳本同目錄的 .env（已被 .gitignore 排除）。
+    .env 只需要填環境變數會覆蓋的那幾項，其餘仍讀 config.json。
     本腳本本身不含任何密鑰，可以安全 commit 進公開 repo。
 
 .PARAMETER CheckOnly
@@ -26,7 +30,7 @@ $envFile = Join-Path $PSScriptRoot '.env'
 
 if (-not (Test-Path -LiteralPath $envFile)) {
     Write-Host "找不到 $envFile" -ForegroundColor Red
-    Write-Host "請把 .env.example 複製成 .env，再填入你自己的設定值。"
+    Write-Host "請把 .env.example 複製成 .env，再填入設定值。（一般使用請直接跑 godiscordbot.exe）"
     exit 1
 }
 
@@ -86,11 +90,11 @@ if ($CheckOnly) {
     exit 0
 }
 
-Write-Host "啟動 bot..." -ForegroundColor Cyan
+Write-Host "以無畫面模式啟動 bot..." -ForegroundColor Cyan
 
 Push-Location $PSScriptRoot
 try {
-    & go run .
+    & go run . -headless
     $exitCode = $LASTEXITCODE
 }
 finally {
