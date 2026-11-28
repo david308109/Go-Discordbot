@@ -17,7 +17,6 @@ import (
 )
 
 var (
-	BotToken         = "YOUR_BOT_TOKEN" // 將這裡的 YOUR_BOT_TOKEN 替換為您的機器人 Token
 	commandPrefix    = "!"              // 指令前綴
 	MaximumQueueSize = 100              //最大駐列大小
 	guilds           = make(map[string]*core.ActiveGuild)
@@ -26,18 +25,34 @@ var (
 	youtubeService   *youtube.Service
 
 	// 聊天機器人設定
-	app_name      = "YOUR_APP_NAME" // 將這裡的 YOUR_APP_NAME 替換為您的應用名稱
-	user_id       = "user"
-	session_id    = "YOUR_SESSION_ID"  // 將這裡的 YOUR_SESSION_ID 替換為您的會話 ID
-	api_url       = "YOUR_URL/run_sse" // 將這裡的 YOUR_URL 替換為你開啟API的網域(http:// OR httpd:// + 網域名稱 + /run_sse)
-	dc_channel_id = "YOUR_CHANNEL_ID"  // 將這裡的 YOUR_CHANNEL_ID 替換為你DC的頻道 ID
+	app_name   = "YOUR_APP_NAME" // 將這裡的 YOUR_APP_NAME 替換為您的應用名稱
+	user_id    = "user"
+	session_id = "YOUR_SESSION_ID" // 將這裡的 YOUR_SESSION_ID 替換為您的會話 ID
+
+	// 以下兩項於 main() 從環境變數載入
+	api_url       string
+	dc_channel_id string
 
 )
 
 func main() {
+	// 從環境變數讀取 bot token，不要寫進原始碼
+	botToken := os.Getenv("DISCORD_BOT_TOKEN")
+	if botToken == "" {
+		log.Fatal("missing DISCORD_BOT_TOKEN environment variable")
+	}
+
+	// AI 聊天功能的設定，兩項都要設才會啟用
+	api_url = os.Getenv("AI_CHAT_API_URL")
+	dc_channel_id = os.Getenv("AI_CHAT_CHANNEL_ID")
+	if api_url == "" || dc_channel_id == "" {
+		log.Println("AI_CHAT_API_URL 或 AI_CHAT_CHANNEL_ID 未設定，AI 聊天功能停用")
+		dc_channel_id = "" // 清空以確保不會對上任何頻道
+	}
+
 	youtubeService = youtube.NewService(480)
 	// 創建 Discord Session
-	session, err := discordgo.New("Bot " + BotToken)
+	session, err := discordgo.New("Bot " + botToken)
 	if err != nil {
 		log.Fatal("error creating Discord bot,", err)
 	}
