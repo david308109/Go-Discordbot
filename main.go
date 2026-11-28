@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -16,67 +17,108 @@ import (
 	"github.com/bwmarrin/discordgo"
 )
 
+// 這些變數被訊息處理流程直接讀取。實際值由 config.json 經
+// Config.Apply() 填入，這裡的初始值只是設定載入前的保險值。
 var (
-	commandPrefix    = "!"              // 指令前綴
-	MaximumQueueSize = 100              //最大駐列大小
-	guilds           = make(map[string]*core.ActiveGuild)
-	guildNames       = make(map[string]string)
-	guildsMutex      = sync.RWMutex{}
-	youtubeService   *youtube.Service
+	commandPrefix    = "!"
+	MaximumQueueSize = 100
 
-	// 聊天機器人設定
-	app_name   = "YOUR_APP_NAME" // 將這裡的 YOUR_APP_NAME 替換為您的應用名稱
-	user_id    = "user"
-	session_id = "YOUR_SESSION_ID" // 將這裡的 YOUR_SESSION_ID 替換為您的會話 ID
+	guilds         = make(map[string]*core.ActiveGuild)
+	guildNames     = make(map[string]string)
+	guildsMutex    = sync.RWMutex{}
+	youtubeService *youtube.Service
 
-	// 以下兩項於 main() 從環境變數載入
+	// AI 聊天（api_url 與 dc_channel_id 兩項都有值才會啟用）
 	api_url       string
 	dc_channel_id string
+	app_name      string
+	session_id    string
+	user_id       = "user"
 
+	// 語音合成（edge-tts-go 的參數）
+	tts_voice  = "zh-TW-HsiaoChenNeural"
+	tts_rate   = "+0%"
+	tts_volume = "+0%"
 )
 
 func main() {
-	// 從環境變數讀取 bot token，不要寫進原始碼
-	botToken := os.Getenv("DISCORD_BOT_TOKEN")
-	if botToken == "" {
-		log.Fatal("missing DISCORD_BOT_TOKEN environment variable")
-	}
+	headless := flag.Bool("headless", false,
+		"不開畫面，直接依現有設定啟動 Bot（給伺服器或排程使用）")
+	useBrowser := flag.Bool("browser", false,
+		"用預設瀏覽器開設定頁，而不是原生視窗")
+	noWindow := flag.Bool("no-window", false,
+		"只啟動設定服務，不開任何畫面")
+	flag.Parse()
 
-	// AI 聊天功能的設定，兩項都要設才會啟用
-	api_url = os.Getenv("AI_CHAT_API_URL")
-	dc_channel_id = os.Getenv("AI_CHAT_CHANNEL_ID")
-	if api_url == "" || dc_channel_id == "" {
-		log.Println("AI_CHAT_API_URL 或 AI_CHAT_CHANNEL_ID 未設定，AI 聊天功能停用")
-		dc_channel_id = "" // 清空以確保不會對上任何頻道
-	}
+	installLogCapture()
 
-	youtubeService = youtube.NewService(480)
-	// 創建 Discord Session
-	session, err := discordgo.New("Bot " + botToken)
+	cfg, err := LoadConfig()
 	if err != nil {
-		log.Fatal("error creating Discord bot,", err)
+		// 設定檔壞掉不該讓程式打不開，改用預設值繼續，讓使用者在頁面上修
+		log.Printf("載入設定失敗，改用預設值: %v", err)
+	}
+	cfg.ApplyEnvOverrides()
+	cfg.Apply()
+
+	// 必須在任何 exec.LookPath / exec.Command 之前，
+	// 讓自備的 bin/ 優先於系統 PATH
+	prependBinToPath()
+
+	if *headless {
+		runHeadless(cfg)
+		return
 	}
 
-	// 設定 intents
-	session.Identify.Intents = discordgo.IntentsGuilds | discordgo.IntentsGuildVoiceStates | discordgo.IntentsGuildMessages
-
-	// 註冊消息處理器
-	session.AddHandler(messageHandler)
-
-	// 開啟與 Discord 的連接
-	err = session.Open()
+	// 設定服務在背景跑，畫面只是它的前端
+	url, err := StartWebUI(cfg)
 	if err != nil {
-		log.Fatalf("error opening connection: %v", err)
+		log.Fatalf("%v", err)
+	}
+	log.Printf("設定頁: %s", url)
+
+	switch {
+	case *noWindow:
+		waitForSignal()
+	case *useBrowser:
+		openBrowser(url)
+		waitForSignal()
+	default:
+		if err := openAppWindow(url, "Go-Discordbot"); err != nil {
+			// 沒有 WebView2 執行環境時不要就這樣死掉，退回瀏覽器還是能用
+			log.Printf("%v，改用瀏覽器開啟", err)
+			openBrowser(url)
+			waitForSignal()
+		}
 	}
 
-	defer session.Close()
+	// 視窗關掉（或收到終止訊號）就把 Bot 一起收乾淨
+	shutdown()
+}
 
-	fmt.Println("the bot is online")
+// runHeadless 是沒有畫面的執行模式：啟動 Bot 並等終止訊號。
+func runHeadless(cfg *Config) {
+	if err := bot.Start(cfg); err != nil {
+		log.Fatalf("啟動失敗: %v", err)
+	}
+	waitForSignal()
+	fmt.Println("收到結束訊號，正在停止…")
+	shutdown()
+}
 
-	// 捕獲終止信號以清理
+func waitForSignal() {
 	sc := make(chan os.Signal, 1)
 	signal.Notify(sc, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
 	<-sc
+}
+
+// shutdown 在程式結束前讓 Bot 乾淨地離開語音頻道並關閉連線。
+func shutdown() {
+	if !bot.IsRunning() {
+		return
+	}
+	if err := bot.Stop(); err != nil {
+		log.Printf("停止 Bot 時發生錯誤: %v", err)
+	}
 }
 
 // 訊息處理

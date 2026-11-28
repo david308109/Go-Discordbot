@@ -88,21 +88,23 @@ func Chat_Gemini(s *discordgo.Session, m *discordgo.MessageCreate) (string, stri
 
 // 使用 edge-tts-go 將文字轉換為語音檔案。
 func sendTextAsSpeech(m *discordgo.MessageCreate, text string) (*core.Media, error) {
-	tempDir := "data" // 儲存音訊的資料夾
+	// 放在程式所在資料夾下，不是目前工作目錄：
+	// exe 被雙擊執行時工作目錄可能是別的地方
+	tempDir := filepath.Join(appDir(), "data")
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		return nil, fmt.Errorf("無法建立音訊資料夾 %s: %w", tempDir, err)
+	}
+
 	timestamp := time.Now().UnixNano()
 	outputFileName := filepath.Join(tempDir, fmt.Sprintf("gemini_tts_%d.opus", timestamp))
-	rate := "+0%"
-	volume := "+0%"
 
-	// edge-tts-go 命令及其參數
-	voice := "zh-TW-HsiaoChenNeural" // 台灣中文語音範例，請根據需要修改
-
+	// 語音、語速、音量都來自設定頁
 	cmd := exec.Command("edge-tts-go",
 		"--text", text,
 		"--write-media", outputFileName,
-		"--voice", voice,
-		"--rate", rate,
-		"--volume", volume,
+		"--voice", tts_voice,
+		"--rate", tts_rate,
+		"--volume", tts_volume,
 	)
 
 	log.Printf("執行 edge-tts-go 命令: %s", cmd.Args)

@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go-Discordbot 設定</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1b1f24;
+    --muted: #666e78;
+    --accent: #4257b2;
+    --accent-text: #ffffff;
+    --ok: #1a7f52;
+    --warn: #8a5a00;
+    --err: #b3261e;
+    --input-bg: #ffffff;
+    --log-bg: #1b1f24;
+    --log-text: #d8dee6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c;
+      --panel: #1e2227;
+      --border: #333a42;
+      --text: #e6e9ed;
+      --muted: #9aa3ad;
+      --accent: #7b8ce0;
+      --accent-text: #14171a;
+      --ok: #5fd39b;
+      --warn: #e0b057;
+      --err: #f2857c;
+      --input-bg: #15181c;
+      --log-bg: #101316;
+      --log-text: #cdd4dc;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0 0 48px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 650; }
+  .spacer { flex: 1; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px; }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
+  }
+  section h2 {
+    margin: 0 0 4px; font-size: 15px; font-weight: 650;
+  }
+  section .hint { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 550; }
+  label .opt { font-weight: 400; color: var(--muted); }
+  input[type=text], input[type=password], input[type=number] {
+    width: 100%; padding: 8px 10px;
+    background: var(--input-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    font: inherit; font-size: 14px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .desc { margin-top: 5px; font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 12px; }
+  .row > * { flex: 1; }
+  /* 視窗縮小時（或高 DPI 下可用寬度變窄時）三欄疊成一欄，避免輸入框被擠扁 */
+  @media (max-width: 680px) {
+    .row { flex-direction: column; gap: 0; }
+    header { padding: 12px 16px; }
+    main { padding: 16px; }
+    section { padding: 16px 18px; }
+  }
+  .reveal { display: flex; gap: 8px; }
+  .reveal input { flex: 1; }
+  button {
+    padding: 8px 14px;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    font: inherit; font-size: 14px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+    font-weight: 600;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .dot.off { background: var(--muted); }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .dep {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 0; border-top: 1px solid var(--border);
+  }
+  .dep:first-of-type { border-top: 0; }
+  .dep-main { flex: 1; min-width: 0; }
+  .dep-name { font-weight: 600; font-size: 14px; }
+  .dep-state { font-size: 12px; margin-top: 3px; }
+  .dep-path {
+    font-family: ui-monospace, Consolas, monospace; font-size: 11px;
+    color: var(--muted); margin-top: 3px;
+    overflow-wrap: anywhere;
+  }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .err { color: var(--err); }
+  .bar { height: 5px; background: var(--border); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .25s; }
+  .notes { margin: 0 0 18px; padding: 0; list-style: none; }
+  .notes li {
+    padding: 9px 12px; border-radius: 6px; margin-bottom: 7px; font-size: 13px;
+    border: 1px solid var(--border);
+  }
+  .notes li.problem { border-color: var(--err); color: var(--err); }
+  .notes li.warning { border-color: var(--warn); color: var(--warn); }
+  #log {
+    background: var(--log-bg); color: var(--log-text);
+    border-radius: 8px; padding: 12px 14px;
+    height: 260px; overflow-y: auto;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #log .t { color: var(--muted); margin-right: 8px; }
+  .paths { font-size: 12px; color: var(--muted); margin-top: 14px; }
+  .paths code {
+    font-family: ui-monospace, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 18px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+  .toast.bad { border-color: var(--err); color: var(--err); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Go-Discordbot 設定</h1>
+  <div class="status"><span id="botDot" class="dot off"></span><span id="botText">讀取中…</span></div>
+  <div class="spacer"></div>
+  <button id="btnStart" class="primary">啟動 Bot</button>
+  <button id="btnStop">停止</button>
+  <button id="btnSave" class="primary">儲存設定</button>
+</header>
+
+<main>
+  <ul class="notes" id="notes"></ul>
+
+  <section>
+    <h2>Discord</h2>
+    <p class="hint">Bot Token 從 Discord Developer Portal → 你的 App → Bot → Reset Token 取得。</p>
+
+    <div class="field">
+      <label for="bot_token">Bot Token</label>
+      <div class="reveal">
+        <input type="password" id="bot_token" autocomplete="off" spellcheck="false">
+        <button type="button" id="btnReveal">顯示</button>
+      </div>
+      <div class="desc">只存在這台電腦的 config.json 裡，不會上傳到任何地方。</div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="command_prefix">指令前綴</label>
+        <input type="text" id="command_prefix" spellcheck="false">
+        <div class="desc">例如 <code>!</code> 代表用 <code>!play</code> 下指令。</div>
+      </div>
+      <div class="field">
+        <label for="maximum_queue_size">待播清單上限</label>
+        <input type="number" id="maximum_queue_size" min="1">
+      </div>
+      <div class="field">
+        <label for="max_video_seconds">單首長度上限（秒）</label>
+        <input type="number" id="max_video_seconds" min="1">
+        <div class="desc">超過這個長度的影片會被拒絕。</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>AI 聊天</h2>
+    <p class="hint">API URL 與頻道 ID 兩項都填才會啟用；留空則只有音樂功能。</p>
+
+    <div class="field">
+      <label for="ai_chat_api_url">API URL <span class="opt">選填</span></label>
+      <input type="text" id="ai_chat_api_url" spellcheck="false" placeholder="https://你的網域/run_sse">
+    </div>
+    <div class="field">
+      <label for="ai_chat_channel_id">要監聽的頻道 ID <span class="opt">選填</span></label>
+      <input type="text" id="ai_chat_channel_id" spellcheck="false">
+      <div class="desc">在 Discord 開啟開發者模式後，右鍵頻道即可複製 ID。</div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="app_name">App Name</label>
+        <input type="text" id="app_name" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="session_id">Session ID</label>
+        <input type="text" id="session_id" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="user_id">User ID</label>
+        <input type="text" id="user_id" spellcheck="false">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>語音回覆</h2>
+    <p class="hint">AI 聊天的回覆會用 edge-tts-go 念出來，需要下方的 edge-tts-go。</p>
+    <div class="row">
+      <div class="field">
+        <label for="tts_voice">語音</label>
+        <input type="text" id="tts_voice" spellcheck="false">
+        <div class="desc">例如 <code>zh-TW-HsiaoChenNeural</code>。</div>
+      </div>
+      <div class="field">
+        <label for="tts_rate">語速</label>
+        <input type="text" id="tts_rate" spellcheck="false">
+        <div class="desc">例如 <code>+0%</code>、<code>-20%</code>。</div>
+      </div>
+      <div class="field">
+        <label for="tts_volume">音量</label>
+        <input type="text" id="tts_volume" spellcheck="false">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>相依套件</h2>
+    <p class="hint">
+      這三個外部執行檔是從 PATH 尋找的。按下載會抓到程式旁邊的 <code>bin/</code>，
+      並自動把它加進 PATH。來源都是 GitHub release，有提供 sha256 的會驗證。
+    </p>
+    <div id="deps"></div>
+  </section>
+
+  <section>
+    <h2>執行紀錄</h2>
+    <p class="hint">Bot 的輸出與下載進度都會顯示在這裡。</p>
+    <div id="log"></div>
+    <div class="paths">
+      設定檔：<code id="cfgPath">—</code><br>
+      套件資料夾：<code id="binPath">—</code>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+const FIELDS = {
+  bot_token: "string", command_prefix: "string",
+  maximum_queue_size: "int", max_video_seconds: "int",
+  ai_chat_api_url: "string", ai_chat_channel_id: "string",
+  app_name: "string", session_id: "string", user_id: "string",
+  tts_voice: "string", tts_rate: "string", tts_volume: "string",
+};
+
+let state = null;
+let logCursor = 0;
+let userEditing = false;
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, bad) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.toggle("bad", !!bad);
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function api(path, options) {
+  const opts = options || {};
+  opts.headers = Object.assign({ "X-Requested-With": "go-discordbot" }, opts.headers || {});
+  const resp = await fetch(path, opts);
+  const text = await resp.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { /* 非 JSON 的錯誤頁 */ }
+  if (!resp.ok) {
+    throw new Error((data && data.error) || text || ("HTTP " + resp.status));
+  }
+  return data;
+}
+
+// ---------- 畫面更新 ----------
+
+function fillForm(cfg) {
+  for (const id of Object.keys(FIELDS)) {
+    const el = $(id);
+    if (el && document.activeElement !== el) {
+      el.value = cfg[id] === undefined || cfg[id] === null ? "" : cfg[id];
+    }
+  }
+}
+
+function readForm() {
+  const out = Object.assign({}, state ? state.config : {});
+  for (const [id, kind] of Object.entries(FIELDS)) {
+    const el = $(id);
+    if (!el) continue;
+    out[id] = kind === "int" ? parseInt(el.value, 10) || 0 : el.value;
+  }
+  return out;
+}
+
+function renderNotes(s) {
+  const ul = $("notes");
+  ul.innerHTML = "";
+  for (const p of s.problems || []) {
+    const li = document.createElement("li");
+    li.className = "problem";
+    li.textContent = "需要處理：" + p;
+    ul.appendChild(li);
+  }
+  for (const wmsg of s.warnings || []) {
+    const li = document.createElement("li");
+    li.className = "warning";
+    li.textContent = "提醒：" + wmsg;
+    ul.appendChild(li);
+  }
+}
+
+function renderBot(s) {
+  const running = s.bot && s.bot.running;
+  $("botDot").className = "dot " + (running ? "on" : "off");
+  $("botText").textContent = running
+    ? "執行中 · " + (s.bot.uptime || "")
+    : (s.bot && s.bot.last_error ? "已停止（上次錯誤）" : "已停止");
+  $("btnStart").disabled = !!running || (s.problems || []).length > 0;
+  $("btnStop").disabled = !running;
+}
+
+function renderDeps(s) {
+  const box = $("deps");
+  box.innerHTML = "";
+
+  for (const dep of s.deps || []) {
+    const job = (s.jobs || {})[dep.key];
+
+    const row = document.createElement("div");
+    row.className = "dep";
+
+    const main = document.createElement("div");
+    main.className = "dep-main";
+
+    const name = document.createElement("div");
+    name.className = "dep-name";
+    name.textContent = dep.exe + (dep.required ? "" : "（選用）");
+    main.appendChild(name);
+
+    const state_ = document.createElement("div");
+    state_.className = "dep-state " + (dep.found ? "ok" : (dep.required ? "err" : "warn"));
+    if (dep.found) {
+      state_.textContent = dep.local ? "✓ 已安裝（本程式下載的）" : "✓ 已安裝（系統原有）";
+    } else {
+      state_.textContent = (dep.required ? "✗ 找不到，音樂功能無法使用" : "✗ 找不到，語音回覆無法使用");
+    }
+    main.appendChild(state_);
+
+    const desc = document.createElement("div");
+    desc.className = "desc";
+    desc.textContent = dep.desc + " · 來源 " + dep.source + " · " + dep.size_hint;
+    main.appendChild(desc);
+
+    if (dep.found && dep.path) {
+      const p = document.createElement("div");
+      p.className = "dep-path";
+      p.textContent = dep.path;
+      main.appendChild(p);
+    }
+
+    if (job) {
+      const msg = document.createElement("div");
+      msg.className = "dep-state " + (job.status === "error" ? "err" : (job.status === "done" ? "ok" : ""));
+      msg.textContent = job.message;
+      main.appendChild(msg);
+
+      if (job.status === "running") {
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const inner = document.createElement("div");
+        inner.style.width = (job.percent || 0) + "%";
+        bar.appendChild(inner);
+        main.appendChild(bar);
+      }
+    }
+
+    row.appendChild(main);
+
+    const btn = document.createElement("button");
+    const busy = job && job.status === "running";
+    btn.textContent = busy ? "下載中…" : (dep.found ? "重新下載" : "一鍵下載");
+    btn.disabled = !!busy;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await api("/api/deps/download?key=" + encodeURIComponent(dep.key), { method: "POST" });
+        toast("開始下載 " + dep.exe);
+      } catch (e) {
+        toast(e.message, true);
+        btn.disabled = false;
+      }
+      refresh();
+    };
+    row.appendChild(btn);
+
+    box.appendChild(row);
+  }
+}
+
+async function refresh() {
+  try {
+    const s = await api("/api/state");
+    state = s;
+    if (!userEditing) fillForm(s.config);
+    renderNotes(s);
+    renderBot(s);
+    renderDeps(s);
+    $("cfgPath").textContent = s.config_path;
+    $("binPath").textContent = s.bin_dir;
+  } catch (e) {
+    $("botText").textContent = "無法連線到設定服務";
+  }
+}
+
+async function pullLogs() {
+  try {
+    const data = await api("/api/logs?after=" + logCursor);
+    if (!data || !data.entries || !data.entries.length) return;
+    const box = $("log");
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    for (const e of data.entries) {
+      const line = document.createElement("div");
+      const t = document.createElement("span");
+      t.className = "t";
+      t.textContent = e.time;
+      line.appendChild(t);
+      line.appendChild(document.createTextNode(e.text));
+      box.appendChild(line);
+    }
+    logCursor = data.latest;
+    while (box.childNodes.length > 600) box.removeChild(box.firstChild);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) { /* 下次再試 */ }
+}
+
+// ---------- 事件 ----------
+
+$("btnSave").onclick = async () => {
+  const btn = $("btnSave");
+  btn.disabled = true;
+  try {
+    const result = await api("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(readForm()),
+    });
+    userEditing = false;
+    toast(result && result.needs_restart
+      ? "已儲存。部分設定要重新啟動 Bot 才生效。"
+      : "已儲存");
+  } catch (e) {
+    toast("儲存失敗：" + e.message, true);
+  }
+  btn.disabled = false;
+  refresh();
+};
+
+$("btnStart").onclick = async () => {
+  $("btnStart").disabled = true;
+  try {
+    await api("/api/bot/start", { method: "POST" });
+    toast("Bot 已啟動");
+  } catch (e) {
+    toast(e.message, true);
+  }
+  refresh();
+};
+
+$("btnStop").onclick = async () => {
+  $("btnStop").disabled = true;
+  try {
+    await api("/api/bot/stop", { method: "POST" });
+    toast("Bot 已停止");
+  } catch (e) {
+    toast(e.message, true);
+  }
+  refresh();
+};
+
+$("btnReveal").onclick = () => {
+  const el = $("bot_token");
+  const hidden = el.type === "password";
+  el.type = hidden ? "text" : "password";
+  $("btnReveal").textContent = hidden ? "隱藏" : "顯示";
+};
+
+// 使用者開始編輯後就停止用伺服器的值蓋掉輸入框，避免打字被輪詢覆寫
+for (const id of Object.keys(FIELDS)) {
+  const el = $(id);
+  if (el) el.addEventListener("input", () => { userEditing = true; });
+}
+
+refresh();
+pullLogs();
+setInterval(refresh, 2000);
+setInterval(pullLogs, 1500);
+</script>
+</body>
+</html>

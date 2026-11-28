@@ -2,3 +2,15 @@
 .env
 .env.*
 !.env.example
+
+# 設定檔（含 bot token，絕不可 commit）
+config.json
+
+# 一鍵下載的外部執行檔
+bin/
+
+# 執行時產生的音訊暫存
+data/
+
+# 建置產物
+*.exe
